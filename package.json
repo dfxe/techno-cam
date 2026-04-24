@@ -1,0 +1,17 @@
+{
+  "name": "techno-cam",
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "bun --hot index.html",
+    "start": "bun index.html",
+    "build": "rm -rf dist && bun build ./index.html --outdir=dist --minify"
+  },
+  "dependencies": {
+    "three": "^0.184.0",
+    "tone": "^15.0.4"
+  },
+  "devDependencies": {
+    "playwright": "^1.59.1"
+  }
+}

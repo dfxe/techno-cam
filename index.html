@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>TECHNO·1 — FM pocket cam</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div id="webgl-host" aria-hidden="true"></div>
+    <div id="css3d-host" aria-hidden="true"></div>
+    <div id="controls-host" aria-hidden="true"></div>
+    <div class="grain" aria-hidden="true"></div>
+
+    <main class="stage" id="stage">
+      <section class="camera" aria-label="FM techno synth">
+        <span class="seam" aria-hidden="true"></span>
+        <!-- camera top hood — integrates flash, brand, viewfinder like a real instant camera -->
+        <div class="top-hood" aria-hidden="true">
+          <div class="hood-sensor"></div>
+          <div class="hood-flash">
+            <span class="flash-bulb"></span>
+            <span class="flash-bulb"></span>
+            <span class="flash-bulb"></span>
+          </div>
+          <div class="hood-brand">
+            <span class="hood-brand-name">TECHNO·1</span>
+            <span class="hood-brand-sub">FM · AUTOFOCUS</span>
+          </div>
+          <div class="hood-viewfinder">
+            <div class="hood-vf-glass"></div>
+          </div>
+          <div class="hood-led"></div>
+        </div>
+
+        <!-- label bar -->
+        <header class="flashbar">
+          <span class="brand">TECHNO·1</span>
+          <span class="model">ENJOY NOW</span>
+          <span class="carrier-info" id="carrier-info">CARRIER 1:3.0 · MOD 10</span>
+          <span class="mic-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+        </header>
+
+        <!-- body with lens + grip -->
+        <div class="body">
+          <div class="lens-wrap">
+            <div class="lens" id="lens">
+              <div class="ring ring-1"></div>
+              <div class="ring ring-2"></div>
+              <div class="ring ring-3"></div>
+              <div class="ring ring-4"></div>
+              <div class="glass">
+                <canvas id="scope" width="320" height="320"></canvas>
+                <div class="glint"></div>
+              </div>
+              <div class="led" id="led" aria-label="playing"></div>
+              <div class="lens-label">CARRIER 1:1 · MOD 10</div>
+            </div>
+
+            <!-- small knobs around the lens -->
+            <button class="screw screw-tl" data-param="harmonicity" aria-label="harmonicity" data-label="HARM"></button>
+            <button class="screw screw-tr" data-param="modIndex" aria-label="modulation index" data-label="MOD"></button>
+            <button class="screw screw-bl" data-param="cutoff" aria-label="filter cutoff" data-label="CUT"></button>
+            <button class="screw screw-br" data-param="decay" aria-label="decay" data-label="DECAY"></button>
+
+            <span class="screw-label screw-label-tl">HARM</span>
+            <span class="screw-label screw-label-tr">MOD</span>
+            <span class="screw-label screw-label-bl">CUT</span>
+            <span class="screw-label screw-label-br">DECAY</span>
+          </div>
+
+          <aside class="grip">
+            <div class="grip-grille" aria-hidden="true">
+              <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+            </div>
+            <button id="play" class="shutter" aria-label="play / stop">
+              <span class="shutter-inner"></span>
+              <div class="vinyl" id="vinyl" aria-hidden="true">
+                <div class="vinyl-grooves"></div>
+                <div class="vinyl-label">
+                  <div class="vinyl-hole"></div>
+                </div>
+              </div>
+            </button>
+            <div class="bpm-box">
+              <div class="bpm-dial" id="bpm-dial" role="slider" aria-label="tempo" aria-valuemin="60" aria-valuemax="200" aria-valuenow="128">
+                <span class="bpm-indicator"></span>
+                <span class="bpm-tick bpm-tick-min"></span>
+                <span class="bpm-tick bpm-tick-mid"></span>
+                <span class="bpm-tick bpm-tick-max"></span>
+              </div>
+              <div class="bpm-display"><span id="bpm">128</span><small>BPM</small></div>
+            </div>
+          </aside>
+        </div>
+
+        <!-- photo exit at the very bottom — instant-camera slot with a peeking print -->
+        <div class="photo-exit" aria-hidden="true">
+          <div class="photo-exit-slot"></div>
+          <div class="photo-print">
+            <div class="photo-print-img">
+              <canvas id="photo-print-canvas" width="160" height="120"></canvas>
+              <div class="photo-print-overlay"></div>
+            </div>
+            <span class="photo-print-caption">TECHNO·1</span>
+          </div>
+        </div>
+
+        <!-- bottom: photo slot with sequencer -->
+        <footer class="slot">
+          <div class="slot-mouth" aria-hidden="true"></div>
+          <div class="sequencer" id="sequencer">
+            <div class="track" data-track="kick">
+              <label>KICK</label>
+              <div class="steps" data-steps="kick"></div>
+            </div>
+            <div class="track" data-track="hat">
+              <label>HAT</label>
+              <div class="steps" data-steps="hat"></div>
+            </div>
+            <div class="track" data-track="lead">
+              <label>LEAD</label>
+              <div class="steps" data-steps="lead"></div>
+            </div>
+          </div>
+        </footer>
+      </section>
+
+      <p class="hint">tap the shutter to start · click-and-drag across steps to paint · drag the screws to tweak FM</p>
+    </main>
+
+    <button id="time-dev" class="time-dev" title="cycle simulated time of day">
+      <span class="time-dev-icon">☀</span>
+      <span class="time-dev-label" id="time-dev-label">AUTO</span>
+    </button>
+
+    <script type="module" src="./synth.js"></script>
+  </body>
+</html>

@@ -1,0 +1,1334 @@
+:root {
+  --body: #f4f1ea;
+  --body-shadow: #d9d3c6;
+  --ink: #141414;
+  --ink-soft: #2a2a2a;
+  --grip: #1a1a1a;
+  --grip-hi: #3a3a3a;
+  --led: #ff3b2f;
+  --accent: #ff6b3d;
+  --ok: #4ddc8c;
+  --step-off: #e6e1d6;
+  --step-on: #1a1a1a;
+  --step-lead: #ff6b3d;
+  --step-head: #ffd24a;
+
+  --stripe-red: #d94b3a;
+  --stripe-orange: #e89247;
+  --stripe-yellow: #e8c547;
+  --stripe-green: #5cb36a;
+  --stripe-blue: #3f7fb8;
+  --stripe-violet: #6b4e8e;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  height: 100%;
+  margin: 0;
+  font-family: system-ui, sans-serif;
+  color: var(--ink);
+  overflow-x: hidden;
+}
+
+body {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse at 50% 40%, #0c1030 0%, #05061a 55%, #020312 100%);
+}
+
+/* --- three.js hosts --- */
+#webgl-host {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+#webgl-host canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+}
+
+#css3d-host {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+#controls-host {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  pointer-events: auto;
+  overflow: hidden;
+}
+#controls-host canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+}
+
+/* CSS3DRenderer injects its own child; children (the camera) capture events */
+#css3d-host > div {
+  pointer-events: none;
+}
+#css3d-host .camera,
+#css3d-host .camera-back-panel,
+#css3d-host .camera-side-wall {
+  pointer-events: auto;
+}
+
+/* --- camera back (bottom face of the 3D box) — plastic white leather --- */
+.camera-back-panel {
+  background:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' seed='4' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.32  0 0 0 0 0.30  0 0 0 0 0.27  0 0 0 0.13 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>"),
+    linear-gradient(180deg, #f2f0e8 0%, #e0ddd4 60%, #c8c4ba 100%);
+  background-size: 180px 180px, auto;
+  background-blend-mode: multiply, normal;
+  border-radius: 42px;
+  display: grid;
+  place-items: center;
+  position: relative;
+  box-shadow:
+    inset 0 2px 4px rgba(255,255,255,0.55),
+    inset 0 -4px 12px rgba(0,0,0,0.14),
+    inset 0 0 0 1px rgba(80,70,55,0.1);
+  overflow: hidden;
+}
+
+.camera-back-panel::before {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  border-radius: 38px;
+  border: 1.5px dashed rgba(120, 115, 100, 0.25);
+  pointer-events: none;
+}
+
+.back-badge {
+  display: grid;
+  gap: 4px;
+  text-align: center;
+  color: rgba(50, 40, 30, 0.68);
+  font-family: ui-monospace, monospace;
+  padding: 14px 22px;
+  border: 1.5px solid rgba(80, 60, 40, 0.25);
+  border-radius: 10px;
+  background: rgba(255, 248, 228, 0.12);
+}
+
+.back-badge-top {
+  font-weight: 800;
+  letter-spacing: 0.32em;
+  font-size: 16px;
+}
+
+.back-badge-mid {
+  letter-spacing: 0.24em;
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.back-badge-divider {
+  height: 1px;
+  background: rgba(80,60,40,0.22);
+  margin: 6px 0;
+}
+
+.back-badge-bot {
+  font-size: 7px;
+  letter-spacing: 0.22em;
+  font-weight: 500;
+  opacity: 0.8;
+}
+
+/* --- camera side walls — plastic white, leathery grain --- */
+.camera-side-wall {
+  background:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='80' height='80'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='1.0' numOctaves='2' seed='7' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.32  0 0 0 0 0.30  0 0 0 0 0.27  0 0 0 0.14 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>"),
+    linear-gradient(180deg, #ecebe4 0%, #d4d2c9 70%, #a9a69c 100%);
+  background-size: 80px 80px, auto;
+  background-blend-mode: multiply, normal;
+  box-shadow:
+    inset 0 2px 3px rgba(255,255,255,0.35),
+    inset 0 -2px 4px rgba(0,0,0,0.3);
+}
+
+.grain {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0.15;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.45 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
+  mix-blend-mode: screen;
+}
+
+.stage {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+}
+
+.stage > .camera {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+}
+
+.stage > .hint {
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: auto;
+}
+
+/* --- dev time-of-day cycle button --- */
+.time-dev {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  background: rgba(10, 14, 28, 0.85);
+  color: #ffd24a;
+  border: 1px solid rgba(255, 210, 74, 0.4);
+  border-radius: 999px;
+  font-family: ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  transition: transform 80ms ease, background 120ms ease;
+}
+.time-dev:hover { background: rgba(20, 24, 40, 0.92); }
+.time-dev:active { transform: scale(0.96); }
+.time-dev-icon { font-size: 14px; line-height: 1; }
+
+.hint {
+  margin: 0;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #cfd6ff;
+  background: rgba(10, 14, 40, 0.55);
+  padding: 8px 14px;
+  border-radius: 999px;
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(120, 160, 255, 0.18);
+  box-shadow: 0 0 20px rgba(100, 140, 255, 0.15);
+}
+
+/* --- camera body — plastic white with leathery pebbled grain ---
+   IMPORTANT: keep --w fixed at 520 across all viewports. The camera is
+   rendered through CSS3DRenderer; its HTML layout is used to derive the
+   3D positions of every on-body control (knobs, lens, shutter, BPM, step
+   buttons). Reflowing the layout at narrow viewports would desync those
+   3D positions from the HTML. The perspective camera auto-zooms in
+   positionPerspCam() to fit the viewport, so a fixed HTML size scales
+   uniformly on screen without breaking the internal grid. */
+.camera {
+  --w: 520px;
+  width: var(--w);
+  background:
+    /* pebbled leather grain: soft neutral gray, keeps surface readable without tinting */
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' seed='4' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.32  0 0 0 0 0.30  0 0 0 0 0.27  0 0 0 0.12 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>"),
+    /* broad mottle: very faint warm highlight, reads as plastic sheen */
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='340' height='340'><filter id='p'><feTurbulence type='fractalNoise' baseFrequency='0.03' numOctaves='2' seed='9' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 0.99  0 0 0 0 0.96  0 0 0 0.10 0'/></filter><rect width='100%25' height='100%25' filter='url(%23p)'/></svg>"),
+    linear-gradient(180deg, #fbfaf6 0%, #efede6 60%, #dedbd2 100%);
+  background-size: 180px 180px, 340px 340px, auto;
+  background-blend-mode: multiply, screen, normal;
+  border-radius: 42px;
+  padding: 26px 22px 26px;
+  position: relative;
+  transform-style: preserve-3d;
+  box-shadow:
+    inset 0 2px 0 rgba(255,255,255,0.95),
+    inset 0 -24px 40px rgba(0,0,0,0.08),
+    0 1px 0 #fff,
+    0 30px 70px -15px rgba(0,0,0,0.75),
+    0 80px 140px -40px rgba(80, 120, 220, 0.25);
+}
+
+/* subtle stitched seam around the edge — reads as leather */
+.camera .seam {
+  position: absolute;
+  inset: 6px;
+  border-radius: 38px;
+  border: 1.5px dashed rgba(120, 115, 100, 0.28);
+  pointer-events: none;
+  z-index: 0;
+  transform: translateZ(1px);
+}
+
+/* simulated side/back thickness — plastic white */
+.camera::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 42px;
+  background: linear-gradient(180deg, #d4d1c8 0%, #8a867d 100%);
+  transform: translateZ(-28px);
+  box-shadow: 0 30px 50px rgba(0,0,0,0.5);
+  pointer-events: none;
+}
+
+.camera::after {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  border-radius: 36px;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,0.08);
+  transform: translateZ(1px);
+}
+
+/* --- viewfinder (tiny peephole near the top-right of the camera) --- */
+.viewfinder {
+  position: absolute;
+  top: 8px;
+  right: 18px;
+  width: 36px;
+  height: 24px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #1a1a1a, #050505);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,0.08),
+    inset 0 -1px 2px rgba(0,0,0,0.9),
+    0 2px 4px rgba(0,0,0,0.4);
+  display: grid;
+  place-items: center;
+  transform: translateZ(8px);
+  z-index: 6;
+}
+
+.viewfinder-hole {
+  width: 22px;
+  height: 14px;
+  border-radius: 2px;
+  background:
+    radial-gradient(ellipse at 35% 30%, rgba(140,180,230,0.35), rgba(8,10,18,0.95) 65%),
+    linear-gradient(180deg, #05080c, #0f1420);
+  box-shadow:
+    inset 0 0 0 1px rgba(255,255,255,0.12),
+    inset 0 2px 4px rgba(0,0,0,0.8),
+    inset 0 -1px 1px rgba(255,255,255,0.08);
+}
+
+.viewfinder-tag {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%) translateY(2px);
+  font-family: ui-monospace, monospace;
+  font-size: 6px;
+  letter-spacing: 0.18em;
+  font-weight: 700;
+  color: rgba(60,40,20,0.7);
+  white-space: nowrap;
+}
+
+/* --- integrated top hood (flash + brand + viewfinder bar) --- */
+.top-hood {
+  position: absolute;
+  top: -28px;
+  left: 50%;
+  transform: translateX(-50%) translateZ(26px);
+  width: 74%;
+  max-width: 380px;
+  height: 44px;
+  background: linear-gradient(180deg, #232325 0%, #0a0a0c 60%, #050505 100%);
+  border-radius: 14px 14px 6px 6px;
+  display: grid;
+  grid-template-columns: auto auto 1fr auto auto;
+  align-items: center;
+  padding: 0 14px;
+  gap: 12px;
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,0.14),
+    inset 0 -2px 4px rgba(0,0,0,0.85),
+    0 2px 0 0 #050505,
+    0 4px 0 0 #020202,
+    0 6px 0 0 #000,
+    0 14px 22px rgba(0,0,0,0.7);
+  z-index: 5;
+  transform-style: preserve-3d;
+}
+
+/* thin highlight strip along the top of the hood */
+.top-hood::before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 14px;
+  right: 14px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.25), transparent);
+}
+
+.hood-sensor {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 30%, #ff9080, #8a0a05 70%);
+  box-shadow: 0 0 6px rgba(255, 80, 50, 0.55), inset 0 -1px 1px rgba(0,0,0,0.6);
+}
+
+.hood-flash {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  padding: 4px 8px;
+  background: rgba(0,0,0,0.55);
+  border-radius: 4px;
+  box-shadow: inset 0 1px 2px rgba(0,0,0,0.8);
+}
+
+.hood-flash .flash-bulb {
+  transform: none;
+  width: 18px;
+  height: 12px;
+  border-radius: 2px;
+  box-shadow:
+    inset 0 1px 2px rgba(255,255,255,0.7),
+    inset 0 -1px 2px rgba(0,0,0,0.35),
+    0 0 10px rgba(255, 210, 74, 0.6);
+}
+
+.hood-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  line-height: 1;
+}
+
+.hood-brand-name {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.24em;
+  color: #e6e6ea;
+  font-family: ui-monospace, monospace;
+}
+
+.hood-brand-sub {
+  font-size: 6px;
+  letter-spacing: 0.22em;
+  color: #8a8a90;
+  font-family: ui-monospace, monospace;
+}
+
+.hood-viewfinder {
+  width: 44px;
+  height: 26px;
+  background: #020203;
+  border-radius: 3px;
+  padding: 3px;
+  box-shadow:
+    inset 0 0 0 1px rgba(255,255,255,0.05),
+    inset 0 2px 3px rgba(0,0,0,0.95);
+}
+
+.hood-vf-glass {
+  width: 100%;
+  height: 100%;
+  border-radius: 2px;
+  background:
+    radial-gradient(ellipse at 35% 28%, rgba(160,200,240,0.5), rgba(5,8,15,0.95) 60%),
+    linear-gradient(180deg, #0a1422, #020408);
+  box-shadow:
+    inset 0 0 0 1px rgba(120,170,220,0.14),
+    inset 0 2px 3px rgba(0,0,0,0.7);
+}
+
+.hood-led {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 30%, #a0ffb0, #0a5020 70%);
+  box-shadow: 0 0 6px rgba(90, 255, 130, 0.55), inset 0 -1px 1px rgba(0,0,0,0.5);
+}
+
+/* legacy flash strip (unused now but kept harmless if referenced) --- */
+.flash-strip {
+  position: absolute;
+  top: -18px;
+  left: 50%;
+  transform: translateX(-50%) translateZ(26px);
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  padding: 9px 18px 11px;
+  background: linear-gradient(180deg, #1a1a1a 0%, #050505 100%);
+  border-radius: 12px 12px 6px 6px;
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,0.12),
+    inset 0 -2px 4px rgba(0,0,0,0.8),
+    0 2px 0 0 #050505,
+    0 4px 0 0 #020202,
+    0 6px 0 0 #000,
+    0 14px 24px rgba(0,0,0,0.65);
+  z-index: 5;
+}
+
+.flash-strip::before {
+  content: "";
+  position: absolute;
+  top: 4px;
+  left: 10px;
+  right: 10px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.15), transparent);
+}
+
+.flash-bulb {
+  width: 22px;
+  height: 14px;
+  border-radius: 3px;
+  background:
+    radial-gradient(ellipse at 30% 25%, #fff9c4 0%, #ffd24a 40%, #c48a10 100%);
+  box-shadow:
+    inset 0 1px 2px rgba(255,255,255,0.7),
+    inset 0 -2px 3px rgba(0,0,0,0.35),
+    0 0 14px rgba(255, 210, 74, 0.7),
+    0 2px 0 0 #7a5a08,
+    0 4px 6px rgba(0,0,0,0.5);
+  position: relative;
+  transform: translateZ(4px);
+}
+
+.flash-bulb::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 3px;
+  width: 6px;
+  height: 3px;
+  border-radius: 50%;
+  background: rgba(255,255,255,0.6);
+  filter: blur(0.5px);
+}
+
+/* --- label bar (was flashbar) --- */
+.flashbar {
+  background: var(--ink);
+  color: #f2f2f2;
+  border-radius: 26px 26px 12px 12px;
+  padding: 12px 18px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  position: relative;
+  transform: translateZ(6px);
+  transform-style: preserve-3d;
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,0.08),
+    inset 0 -2px 6px rgba(0,0,0,0.6),
+    0 6px 12px rgba(0,0,0,0.25);
+}
+
+.brand {
+  font-weight: 800;
+  letter-spacing: 0.24em;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.model {
+  color: #8a8a8a;
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.carrier-info {
+  margin-left: auto;
+  color: #ffd24a;
+  font-weight: 600;
+  font-size: 9px;
+  letter-spacing: 0.18em;
+  font-family: ui-monospace, monospace;
+  text-shadow: 0 0 4px rgba(255, 210, 74, 0.35);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.mic-dots {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.mic-dots i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #2a2a2a;
+  box-shadow: inset 0 1px 1px rgba(0,0,0,0.9);
+}
+
+/* --- body with lens + grip --- */
+.body {
+  display: grid;
+  grid-template-columns: 1fr 130px;
+  gap: 18px;
+  padding: 22px 6px 10px;
+  transform-style: preserve-3d;
+}
+
+/* --- lens --- */
+.lens-wrap {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  transform-style: preserve-3d;
+}
+
+.lens {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 25%, #3a3a3a 0%, #141414 35%, #050505 80%);
+  transform: translateZ(30px);
+  transform-style: preserve-3d;
+  box-shadow:
+    inset 0 0 0 6px #0a0a0a,
+    inset 0 8px 20px rgba(255,255,255,0.08),
+    inset 0 -10px 30px rgba(0,0,0,0.9),
+    0 4px 0 0 #1a1a1a,
+    0 8px 0 0 #141414,
+    0 14px 0 0 #0a0a0a,
+    0 22px 34px rgba(0,0,0,0.75),
+    0 0 0 10px #ededed,
+    0 0 0 12px rgba(0,0,0,0.2);
+}
+
+.ring {
+  position: absolute;
+  border-radius: 50%;
+  left: 50%; top: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.ring-1 { /* outer bezel */
+  width: 92%; height: 92%;
+  background: conic-gradient(from 0deg,
+    #111, #333, #111, #2a2a2a, #111, #333, #111);
+  mask: radial-gradient(circle, transparent 45%, #000 46%, #000 50%, transparent 51%);
+}
+
+.ring-2 {
+  width: 78%; height: 78%;
+  box-shadow:
+    inset 0 2px 4px rgba(255,255,255,0.12),
+    inset 0 -4px 10px rgba(0,0,0,0.8),
+    0 0 0 2px #000;
+}
+
+.ring-3 {
+  width: 66%; height: 66%;
+  background: radial-gradient(circle at 35% 30%, #2a2a2a, #0a0a0a 70%);
+  box-shadow:
+    inset 0 2px 4px rgba(255,255,255,0.1),
+    inset 0 -4px 8px rgba(0,0,0,0.9);
+}
+
+.ring-4 {
+  width: 54%; height: 54%;
+  background:
+    radial-gradient(circle at 30% 30%, rgba(80,90,110,0.55), rgba(0,0,0,0) 55%),
+    radial-gradient(circle at 65% 70%, rgba(20,40,90,0.35), rgba(0,0,0,0) 60%),
+    #050505;
+  box-shadow:
+    inset 0 4px 10px rgba(255,255,255,0.15),
+    inset 0 -6px 14px rgba(0,0,0,0.9),
+    0 0 0 2px #000;
+}
+
+.glass {
+  position: absolute;
+  left: 50%; top: 50%;
+  transform: translate(-50%, -50%);
+  width: 44%; height: 44%;
+  border-radius: 50%;
+  overflow: hidden;
+  background: radial-gradient(circle at 35% 30%, #1a2b3a, #000 70%);
+  box-shadow:
+    inset 0 0 0 2px #000,
+    inset 0 6px 12px rgba(80,140,220,0.2),
+    inset 0 -10px 20px rgba(0,0,0,0.9);
+}
+
+.glass canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  opacity: 0.85;
+}
+
+/* --- vinyl disc (lives inside the shutter) --- */
+.shutter .vinyl {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.25s ease, visibility 0.25s ease;
+  background:
+    radial-gradient(circle at 35% 30%, #2a1515 0%, #0a0505 100%);
+  overflow: hidden;
+  animation: vinyl-spin var(--spin-duration, 1.8s) linear infinite;
+  animation-play-state: paused;
+  z-index: 2;
+}
+
+.shutter.playing .vinyl {
+  opacity: 1;
+  visibility: visible;
+  animation-play-state: running;
+}
+
+.shutter.playing .shutter-inner {
+  opacity: 0;
+}
+
+.vinyl-grooves {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background:
+    repeating-radial-gradient(
+      circle at center,
+      rgba(255,255,255,0.04) 0 1px,
+      rgba(0,0,0,0.55) 1px 2.5px
+    );
+  mix-blend-mode: screen;
+}
+
+.vinyl-label {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 38%;
+  height: 38%;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle at 35% 30%, #ffc844 0%, #e8691e 65%, #8a2008 100%);
+  display: grid;
+  place-items: center;
+  box-shadow:
+    inset 0 -3px 6px rgba(0,0,0,0.35),
+    0 0 0 1px rgba(0,0,0,0.4),
+    0 1px 2px rgba(0,0,0,0.5);
+}
+
+.vinyl-hole {
+  width: 18%;
+  height: 18%;
+  border-radius: 50%;
+  background: #050505;
+  box-shadow: inset 0 1px 2px rgba(0,0,0,0.9), 0 0 0 1px rgba(255,255,255,0.08);
+}
+
+@keyframes vinyl-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* keep the shutter circular even with vinyl inside */
+.shutter { overflow: hidden; }
+.shutter-inner { transition: opacity 0.2s ease; }
+
+.glint {
+  position: absolute;
+  top: 12%;
+  left: 18%;
+  width: 34%;
+  height: 24%;
+  background: radial-gradient(ellipse, rgba(255,255,255,0.55), rgba(255,255,255,0) 65%);
+  border-radius: 50%;
+  pointer-events: none;
+  mix-blend-mode: screen;
+}
+
+.led {
+  position: absolute;
+  top: 6%;
+  left: 8%;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 30%, #ff7a70, #8a0a05 70%);
+  box-shadow:
+    inset 0 -2px 3px rgba(0,0,0,0.6),
+    0 0 2px rgba(0,0,0,0.8),
+    0 0 0 3px #0a0a0a;
+  transition: box-shadow 120ms ease, filter 120ms ease;
+  filter: brightness(0.6);
+}
+
+.led.on {
+  filter: brightness(1.3);
+  box-shadow:
+    inset 0 -2px 3px rgba(0,0,0,0.3),
+    0 0 18px rgba(255, 70, 50, 0.85),
+    0 0 0 3px #0a0a0a;
+}
+
+.lens-label {
+  /* moved up into the flashbar — hide the old badge below the lens */
+  display: none !important;
+}
+
+/* --- screws (parameter knobs) --- */
+.screw {
+  position: absolute;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: none;
+  cursor: ns-resize;
+  touch-action: none;
+  padding: 0;
+  background:
+    radial-gradient(circle at 32% 30%, #f0ead8 0%, #a8a090 45%, #4a4438 100%);
+  box-shadow:
+    inset 0 2px 3px rgba(255,255,255,0.65),
+    inset 0 -3px 8px rgba(0,0,0,0.6),
+    /* cylindrical stem */
+    0 1px 0 0 #8a8072,
+    0 2px 0 0 #7a7062,
+    0 3px 0 0 #6a6052,
+    0 4px 0 0 #5c5244,
+    0 5px 0 0 #4e4438,
+    0 6px 0 0 #40362a,
+    0 7px 0 0 #322a20,
+    0 8px 0 0 #26201a,
+    0 12px 20px rgba(0,0,0,0.7),
+    0 0 0 2px #050505,
+    0 0 0 3px #2a2a2a;
+  transform: translateZ(18px) rotate(var(--rot, 0deg));
+  transition: transform 90ms cubic-bezier(0.4, 0, 0.2, 1), box-shadow 90ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* dials stay put when turned — only buttons push down */
+
+.screw::before {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(
+    from 0deg,
+    #2a2a2a 0deg 7deg,
+    #1a1a1a 7deg 14deg
+  );
+  box-shadow:
+    inset 0 2px 2px rgba(255,255,255,0.12),
+    inset 0 -2px 4px rgba(0,0,0,0.75);
+}
+
+.screw::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  width: 3px;
+  height: 10px;
+  background: #ffd24a;
+  border-radius: 2px;
+  transform: translateX(-50%);
+  box-shadow: 0 0 6px rgba(255, 210, 74, 0.75);
+  z-index: 2;
+}
+
+.screw-tl { top: -6px; left: -6px; }
+.screw-tr { top: -6px; right: -6px; }
+.screw-bl { bottom: -6px; left: -6px; }
+.screw-br { bottom: -6px; right: -6px; }
+
+/* tiny label badge next to each screw (stays visible even when the HTML screw is hidden) */
+.screw-label {
+  position: absolute;
+  font-family: ui-monospace, monospace;
+  font-size: 7px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: rgba(60,40,20,0.75);
+  background: rgba(255,255,255,0.55);
+  padding: 2px 5px;
+  border-radius: 3px;
+  pointer-events: none;
+  white-space: nowrap;
+  z-index: 4;
+}
+.screw-label-tl { top: 2px; left: 44px; }
+.screw-label-tr { top: 2px; right: 44px; }
+.screw-label-bl { bottom: 2px; left: 44px; }
+.screw-label-br { bottom: 2px; right: 44px; }
+
+/* --- grip (right side) --- */
+.grip {
+  background:
+    linear-gradient(180deg, #2a2a2a 0%, #0f0f0f 100%);
+  border-radius: 18px;
+  padding: 14px 10px;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 14px;
+  position: relative;
+  transform: translateZ(14px);
+  transform-style: preserve-3d;
+  box-shadow:
+    inset 0 2px 0 rgba(255,255,255,0.08),
+    inset 0 -2px 6px rgba(0,0,0,0.8),
+    0 10px 20px rgba(0,0,0,0.4);
+}
+
+.grip-grille {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 3px;
+  padding: 4px;
+  border-radius: 6px;
+  background: rgba(0,0,0,0.45);
+}
+
+.grip-grille i {
+  height: 8px;
+  background: linear-gradient(180deg, #050505, #1a1a1a);
+  border-radius: 2px;
+  box-shadow: inset 0 1px 1px rgba(255,255,255,0.05);
+}
+
+.shutter {
+  align-self: center;
+  justify-self: center;
+  width: 82px;
+  height: 82px;
+  border-radius: 50%;
+  border: none;
+  cursor: pointer;
+  background:
+    radial-gradient(circle at 30% 30%, #6dd5ff 0%, #2ba0d8 50%, #0a5a84 100%);
+  box-shadow:
+    inset 0 3px 6px rgba(255,255,255,0.45),
+    inset 0 -8px 14px rgba(0,0,0,0.4),
+    /* cylindrical stem: many thin layers darkening downward */
+    0 1px 0 0 #0a5f8c,
+    0 2px 0 0 #095580,
+    0 3px 0 0 #084c73,
+    0 4px 0 0 #074468,
+    0 5px 0 0 #063c5c,
+    0 6px 0 0 #053550,
+    0 7px 0 0 #052e46,
+    0 8px 0 0 #04283c,
+    0 9px 0 0 #042232,
+    0 10px 0 0 #031c28,
+    0 16px 24px rgba(0,0,0,0.75),
+    0 0 0 3px #0a0a0a,
+    0 0 0 4px #2a2a2a;
+  transition: transform 90ms cubic-bezier(0.4, 0, 0.2, 1), box-shadow 90ms cubic-bezier(0.4, 0, 0.2, 1);
+  position: relative;
+  transform: translateZ(22px);
+}
+
+.shutter:active {
+  transform: translateZ(6px) scale(0.97);
+  box-shadow:
+    inset 0 3px 6px rgba(255,255,255,0.4),
+    inset 0 -8px 14px rgba(0,0,0,0.45),
+    0 1px 0 0 #095580,
+    0 2px 0 0 #074468,
+    0 3px 0 0 #053550,
+    0 6px 10px rgba(0,0,0,0.55),
+    0 0 0 3px #0a0a0a,
+    0 0 0 4px #2a2a2a;
+}
+
+.shutter-inner {
+  position: absolute;
+  inset: 18%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #a8e6ff, #3fb0dc 60%, #0a5a84);
+  box-shadow: inset 0 -4px 8px rgba(0,0,0,0.4);
+}
+
+.shutter.playing {
+  background:
+    radial-gradient(circle at 30% 30%, #ff9a7a 0%, #ff4a2f 50%, #8a1a05 100%);
+}
+
+.shutter.playing .shutter-inner {
+  background: radial-gradient(circle at 35% 30%, #ffd0b8, #ff6a4a 60%, #8a1a05);
+}
+
+.bpm-box {
+  display: grid;
+  gap: 14px; /* extra breathing room between the dial and the BPM readout */
+  justify-items: center;
+  padding: 4px 0 2px;
+}
+
+.bpm-dial {
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  position: relative;
+  cursor: ns-resize;
+  touch-action: none;
+  background:
+    radial-gradient(circle at 32% 30%, #f0ead8 0%, #a8a090 45%, #4a4438 100%);
+  box-shadow:
+    inset 0 2px 3px rgba(255,255,255,0.65),
+    inset 0 -4px 10px rgba(0,0,0,0.65),
+    /* cylindrical stem */
+    0 1px 0 0 #8a8072,
+    0 2px 0 0 #7a7062,
+    0 3px 0 0 #6a6052,
+    0 4px 0 0 #5a5044,
+    0 5px 0 0 #4a4034,
+    0 6px 0 0 #3a3024,
+    0 7px 0 0 #2c241a,
+    0 8px 0 0 #1e1810,
+    0 14px 22px rgba(0,0,0,0.65),
+    0 0 0 3px #050505,
+    0 0 0 5px #1a1a1a;
+  transform: translateZ(18px) rotate(var(--bpm-rot, -135deg));
+  transition: transform 90ms cubic-bezier(0.4, 0, 0.2, 1), box-shadow 90ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.bpm-dial:active {
+  transform: translateZ(6px) rotate(var(--bpm-rot, -135deg));
+  box-shadow:
+    inset 0 2px 3px rgba(255,255,255,0.55),
+    inset 0 -4px 10px rgba(0,0,0,0.75),
+    0 1px 0 0 #7a7062,
+    0 2px 0 0 #5a5044,
+    0 3px 0 0 #3a3024,
+    0 5px 8px rgba(0,0,0,0.5),
+    0 0 0 3px #050505,
+    0 0 0 5px #1a1a1a;
+}
+
+.bpm-dial::before {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  border-radius: 50%;
+  background:
+    repeating-conic-gradient(
+      from 0deg,
+      #2a2a2a 0deg 6deg,
+      #1a1a1a 6deg 12deg
+    );
+  box-shadow:
+    inset 0 2px 3px rgba(255,255,255,0.12),
+    inset 0 -3px 6px rgba(0,0,0,0.8);
+}
+
+.bpm-dial::after {
+  content: "";
+  position: absolute;
+  inset: 14px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #3a3a3a, #0a0a0a 70%);
+  box-shadow: inset 0 2px 3px rgba(255,255,255,0.12);
+}
+
+.bpm-indicator {
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 3px;
+  height: 14px;
+  background: #ffd24a;
+  border-radius: 2px;
+  box-shadow: 0 0 6px rgba(255, 210, 74, 0.8);
+  z-index: 2;
+}
+
+.bpm-tick {
+  position: absolute;
+  width: 2px;
+  height: 5px;
+  background: rgba(255, 210, 74, 0.75);
+  border-radius: 1px;
+  left: 50%;
+  top: -8px;
+  transform-origin: 50% 42px;
+}
+
+.bpm-tick-min { transform: translateX(-50%) rotate(-135deg); }
+.bpm-tick-mid { transform: translateX(-50%) rotate(0deg); }
+.bpm-tick-max { transform: translateX(-50%) rotate(135deg); }
+
+.bpm-display {
+  text-align: center;
+  font-family: ui-monospace, monospace;
+  color: #ffd24a;
+  text-shadow: 0 0 6px rgba(255,210,74,0.5);
+  line-height: 1;
+  background: #050505;
+  border-radius: 6px;
+  padding: 4px 8px;
+  min-width: 58px;
+  box-shadow: inset 0 2px 4px rgba(0,0,0,0.9);
+  transform: translateZ(2px);
+}
+
+.bpm-display span { font-size: 14px; font-weight: 700; }
+.bpm-display small { display: block; font-size: 8px; opacity: 0.7; letter-spacing: 0.15em; }
+
+/* --- instant-camera photo exit — slot is flush against the camera bottom, print slides out on top --- */
+.photo-exit {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  width: 62%;
+  pointer-events: none;
+  z-index: 50; /* above the rest of the camera UI */
+}
+
+.photo-print {
+  z-index: 51;
+}
+
+.photo-exit-slot {
+  width: 100%;
+  height: 5px;
+  background: linear-gradient(180deg, #050505 0%, #1a1a1a 50%, #050505 100%);
+  border-radius: 2px;
+  box-shadow:
+    inset 0 2px 3px rgba(0,0,0,0.95),
+    0 1px 2px rgba(0,0,0,0.4);
+  position: relative;
+  z-index: 1;
+}
+
+.photo-print {
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  width: 78%;
+  /* pull the print up so its top edge overlaps the slit and sits IN FRONT of it */
+  transform: translateX(-50%) translateY(-10px) rotate(-2deg);
+  background: #fafaf4;
+  border-radius: 2px;
+  padding: 6px 6px 14px;
+  box-shadow:
+    0 8px 16px rgba(0,0,0,0.45),
+    0 2px 4px rgba(0,0,0,0.3),
+    inset 0 0 0 1px rgba(0,0,0,0.1);
+  display: grid;
+  gap: 4px;
+  z-index: 20;
+}
+
+.photo-print-img {
+  position: relative;
+  aspect-ratio: 1.2 / 1;
+  border-radius: 1px;
+  overflow: hidden;
+  background: #050505;
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,0.18);
+}
+
+.photo-print-img canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  image-rendering: auto;
+}
+
+/* warm print tint + subtle vignette over the captured image */
+.photo-print-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(0,0,0,0.35) 100%),
+    linear-gradient(180deg, rgba(255, 220, 160, 0.1), rgba(200, 120, 80, 0.15));
+  mix-blend-mode: normal;
+}
+
+.photo-print-caption {
+  text-align: center;
+  font-family: ui-monospace, monospace;
+  font-size: 7px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  color: #3a2a1a;
+}
+
+/* --- photo slot / sequencer --- */
+.slot {
+  margin-top: 12px;
+  background: linear-gradient(180deg, #e0d8c6 0%, #c4bba7 100%);
+  border-radius: 8px 8px 22px 22px;
+  padding: 14px 12px 16px;
+  position: relative;
+  transform: translateZ(4px);
+  transform-style: preserve-3d;
+  box-shadow:
+    inset 0 2px 4px rgba(0,0,0,0.25),
+    inset 0 -1px 0 rgba(255,255,255,0.35);
+}
+
+.step { transform: translateZ(6px); }
+.step.on { transform: translateZ(3px); }
+.step:active { transform: translateZ(0) !important; }
+
+.slot-mouth {
+  display: none; /* removed — no slit above the sequencer */
+}
+
+.sequencer {
+  display: grid;
+  gap: 8px;
+}
+
+.track {
+  display: grid;
+  grid-template-columns: 46px 1fr;
+  gap: 10px;
+  align-items: center;
+}
+
+.track label {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  background: var(--ink);
+  color: #f3ede2;
+  padding: 4px 5px;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  justify-content: center;
+}
+
+.track-icon {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  color: #ffd24a;
+}
+
+.steps {
+  display: grid;
+  grid-template-columns: repeat(16, 1fr);
+  gap: 3px;
+}
+
+.step {
+  height: 26px;
+  border-radius: 4px;
+  background: var(--step-off);
+  border: 1px solid rgba(0,0,0,0.08);
+  cursor: pointer;
+  position: relative;
+  touch-action: none;
+  user-select: none;
+  transition: transform 70ms cubic-bezier(0.4, 0, 0.2, 1), background 120ms ease, box-shadow 70ms cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,0.55),
+    inset 0 -1px 0 rgba(0,0,0,0.08),
+    0 2px 0 0 rgba(0,0,0,0.12),
+    0 3px 0 0 rgba(0,0,0,0.08),
+    0 5px 5px rgba(0,0,0,0.18);
+}
+
+.step.on {
+  background: var(--step-on);
+  box-shadow:
+    inset 0 1px 2px rgba(255,255,255,0.1),
+    inset 0 -2px 3px rgba(0,0,0,0.5),
+    0 1px 0 0 rgba(0,0,0,0.2),
+    0 2px 0 0 rgba(0,0,0,0.12),
+    0 3px 4px rgba(0,0,0,0.3);
+}
+
+.step:active {
+  box-shadow:
+    inset 0 -1px 2px rgba(0,0,0,0.25),
+    inset 0 1px 2px rgba(0,0,0,0.18) !important;
+}
+
+.track[data-track="lead"] .step.on {
+  background: var(--step-lead);
+  box-shadow:
+    inset 0 1px 2px rgba(255,255,255,0.2),
+    inset 0 -2px 3px rgba(0,0,0,0.35),
+    0 0 10px rgba(255,107,61,0.5);
+}
+
+.step.head {
+  outline: 2px solid var(--step-head);
+  outline-offset: -2px;
+}
+
+.step::after {
+  content: "";
+  position: absolute;
+  top: -6px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: transparent;
+}
+
+/* every 4th step gets a downbeat marker */
+.step:nth-child(4n+1)::after {
+  background: rgba(0,0,0,0.35);
+}
+
+.track[data-track="lead"] .step {
+  font-size: 8px;
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+
+/* --- mobile tweaks ---
+   The .camera itself keeps its 520px HTML layout at every viewport size so
+   the 3D controls stay aligned to the HTML. The perspective camera handles
+   visual scaling (see positionPerspCam in synth.js). Only adjust DOM
+   elements that live OUTSIDE the .camera (the floating hint text). */
+@media (max-width: 680px) {
+  .hint {
+    font-size: 9px;
+    padding: 6px 10px;
+    max-width: calc(100vw - 40px);
+    text-align: center;
+    line-height: 1.5;
+  }
+}
