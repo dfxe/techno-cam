@@ -94,16 +94,19 @@
           </aside>
         </div>
 
-        <!-- photo exit at the very bottom — instant-camera slot with a peeking print -->
-        <div class="photo-exit" aria-hidden="true">
-          <div class="photo-exit-slot"></div>
-          <div class="photo-print">
+        <!-- photo exit at the very bottom — instant-camera slot with a peeking print.
+             The print doubles as a save button: tap to record, tap again to stop and
+             download an MP3 with this image embedded as cover art. -->
+        <div class="photo-exit">
+          <div class="photo-exit-slot" aria-hidden="true"></div>
+          <button id="photo-print" class="photo-print" type="button" aria-label="record and save audio">
             <div class="photo-print-img">
               <canvas id="photo-print-canvas" width="160" height="120"></canvas>
               <div class="photo-print-overlay"></div>
+              <span class="photo-rec-dot" aria-hidden="true"></span>
             </div>
-            <span class="photo-print-caption">TECHNO·1</span>
-          </div>
+            <span class="photo-print-caption" id="photo-print-caption">TAP TO SAVE</span>
+          </button>
         </div>
 
         <!-- bottom: photo slot with sequencer -->
@@ -126,7 +129,10 @@
         </footer>
       </section>
 
-      <p class="hint">tap the shutter to start · click-and-drag across steps to paint · drag the screws to tweak FM</p>
+      <p class="hint">
+        <span class="hint-long">tap the shutter to start · click-and-drag across steps to paint · drag the screws to tweak FM</span>
+        <span class="hint-short">tap shutter · drag steps · drag screws</span>
+      </p>
     </main>
 
     <button id="time-dev" class="time-dev" title="cycle simulated time of day">

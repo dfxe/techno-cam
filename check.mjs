@@ -1,6 +1,6 @@
 import { chromium, devices } from "playwright";
 
-const url = "http://localhost:3000/";
+const url = process.env.URL || "http://localhost:3000/";
 const browser = await chromium.launch();
 
 async function shot(deviceName, opts, file) {

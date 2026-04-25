@@ -8,6 +8,7 @@
     "build": "rm -rf dist && bun build ./index.html --outdir=dist --minify"
   },
   "dependencies": {
+    "@breezystack/lamejs": "^1.2.7",
     "three": "^0.184.0",
     "tone": "^15.0.4"
   },

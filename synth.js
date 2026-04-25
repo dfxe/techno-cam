@@ -6,6 +6,7 @@ import {
 } from "three/addons/renderers/CSS3DRenderer.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { Mp3Encoder } from "@breezystack/lamejs";
 
 // ---------- audio graph ----------
 const master = new Tone.Gain(0.9).toDestination();
@@ -68,6 +69,232 @@ const uiClick = new Tone.MembraneSynth({
   oscillator: { type: "sine" },
 }).toDestination();
 uiClick.volume.value = -22;
+
+// ---------- recorder ----------
+// Taps the master output via a ScriptProcessor and stashes raw PCM frames
+// while recording. The processor must be connected to destination to fire
+// onaudioprocess in some browsers; route through a zero-gain node so the
+// recorded audio doesn't echo to the speakers.
+const RECORD_CHANNELS = 2;
+const RECORD_BLOCK = 4096;
+const recorderState = {
+  recording: false,
+  bufL: [],
+  bufR: [],
+  sampleRate: 44100,
+  startedAt: 0,
+};
+
+let _recorderInstalled = false;
+function installRecorder() {
+  if (_recorderInstalled) return;
+  _recorderInstalled = true;
+  const rawCtx = Tone.getContext().rawContext;
+  recorderState.sampleRate = rawCtx.sampleRate;
+  // ScriptProcessorNode is deprecated but universally supported and avoids
+  // the AudioWorklet module-loading dance for a one-file demo build.
+  const proc = rawCtx.createScriptProcessor(RECORD_BLOCK, RECORD_CHANNELS, RECORD_CHANNELS);
+  proc.onaudioprocess = (e) => {
+    if (!recorderState.recording) return;
+    const inL = e.inputBuffer.getChannelData(0);
+    const inR =
+      e.inputBuffer.numberOfChannels > 1
+        ? e.inputBuffer.getChannelData(1)
+        : inL;
+    recorderState.bufL.push(new Float32Array(inL));
+    recorderState.bufR.push(new Float32Array(inR));
+  };
+  // tap point: master is already toDestination — connect it again to the
+  // script processor (Web Audio fan-out, not a re-route).
+  master.connect(proc);
+  // keep the processor alive without echoing to speakers
+  const muted = rawCtx.createGain();
+  muted.gain.value = 0;
+  proc.connect(muted);
+  muted.connect(rawCtx.destination);
+}
+
+function startRecording() {
+  installRecorder();
+  recorderState.bufL = [];
+  recorderState.bufR = [];
+  recorderState.startedAt = performance.now();
+  recorderState.recording = true;
+}
+
+function stopRecording() {
+  recorderState.recording = false;
+  const left = flattenFloat32(recorderState.bufL);
+  const right = flattenFloat32(recorderState.bufR);
+  recorderState.bufL = [];
+  recorderState.bufR = [];
+  return { left, right, sampleRate: recorderState.sampleRate };
+}
+
+function flattenFloat32(chunks) {
+  let total = 0;
+  for (const c of chunks) total += c.length;
+  const out = new Float32Array(total);
+  let off = 0;
+  for (const c of chunks) {
+    out.set(c, off);
+    off += c.length;
+  }
+  return out;
+}
+
+function floatToInt16(floats) {
+  const out = new Int16Array(floats.length);
+  for (let i = 0; i < floats.length; i++) {
+    const s = Math.max(-1, Math.min(1, floats[i]));
+    out[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+  }
+  return out;
+}
+
+// lamejs only encodes specific sample rates; downsample to 44100 if needed
+function ensureSupportedRate(left, right, srcRate) {
+  const supported = [8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000];
+  if (supported.includes(srcRate)) return { left, right, sampleRate: srcRate };
+  const dstRate = 44100;
+  const ratio = srcRate / dstRate;
+  const newLen = Math.floor(left.length / ratio);
+  const outL = new Float32Array(newLen);
+  const outR = new Float32Array(newLen);
+  for (let i = 0; i < newLen; i++) {
+    const t = i * ratio;
+    const i0 = Math.floor(t);
+    const frac = t - i0;
+    const i1 = Math.min(left.length - 1, i0 + 1);
+    outL[i] = left[i0] * (1 - frac) + left[i1] * frac;
+    outR[i] = right[i0] * (1 - frac) + right[i1] * frac;
+  }
+  return { left: outL, right: outR, sampleRate: dstRate };
+}
+
+function encodeMp3(leftF32, rightF32, sampleRate, kbps = 192) {
+  const { left, right, sampleRate: rate } = ensureSupportedRate(
+    leftF32,
+    rightF32,
+    sampleRate,
+  );
+  const samplesL = floatToInt16(left);
+  const samplesR = floatToInt16(right);
+  const encoder = new Mp3Encoder(2, rate, kbps);
+  const blockSize = 1152;
+  const chunks = [];
+  for (let i = 0; i < samplesL.length; i += blockSize) {
+    const sliceL = samplesL.subarray(i, i + blockSize);
+    const sliceR = samplesR.subarray(i, i + blockSize);
+    const buf = encoder.encodeBuffer(sliceL, sliceR);
+    if (buf.length > 0) chunks.push(buf);
+  }
+  const tail = encoder.flush();
+  if (tail.length > 0) chunks.push(tail);
+  let total = 0;
+  for (const c of chunks) total += c.length;
+  const out = new Uint8Array(total);
+  let off = 0;
+  for (const c of chunks) {
+    out.set(c, off);
+    off += c.length;
+  }
+  return out;
+}
+
+// --- minimal ID3v2.3 writer for APIC (cover art) only ---
+// 32-bit big-endian; v2.3 frame sizes are *not* synchsafe (that's v2.4).
+function writeUint32BE(buf, off, value) {
+  buf[off] = (value >>> 24) & 0xff;
+  buf[off + 1] = (value >>> 16) & 0xff;
+  buf[off + 2] = (value >>> 8) & 0xff;
+  buf[off + 3] = value & 0xff;
+}
+
+// Synchsafe int — used only for the ID3v2 *header* size field (28 useful bits)
+function writeSynchsafe(buf, off, value) {
+  buf[off] = (value >>> 21) & 0x7f;
+  buf[off + 1] = (value >>> 14) & 0x7f;
+  buf[off + 2] = (value >>> 7) & 0x7f;
+  buf[off + 3] = value & 0x7f;
+}
+
+function buildApicId3v2(pngBytes) {
+  const mime = "image/png";
+  const mimeBytes = new TextEncoder().encode(mime);
+  // Frame body: text-encoding(1) + MIME(n) + 0x00 + picture-type(1) + description(0x00) + image
+  const bodyLen = 1 + mimeBytes.length + 1 + 1 + 1 + pngBytes.length;
+  const frameLen = 10 + bodyLen; // 10-byte frame header
+  const tagBodyLen = frameLen;
+  const tagLen = 10 + tagBodyLen; // 10-byte ID3 header
+
+  const out = new Uint8Array(tagLen);
+  // ID3 header
+  out[0] = 0x49; // 'I'
+  out[1] = 0x44; // 'D'
+  out[2] = 0x33; // '3'
+  out[3] = 0x03; // version 2.3
+  out[4] = 0x00;
+  out[5] = 0x00; // flags
+  writeSynchsafe(out, 6, tagBodyLen);
+
+  // APIC frame
+  let p = 10;
+  out[p++] = 0x41; // 'A'
+  out[p++] = 0x50; // 'P'
+  out[p++] = 0x49; // 'I'
+  out[p++] = 0x43; // 'C'
+  writeUint32BE(out, p, bodyLen);
+  p += 4;
+  out[p++] = 0x00; // flags
+  out[p++] = 0x00;
+  // Body
+  out[p++] = 0x00; // encoding: ISO-8859-1
+  out.set(mimeBytes, p);
+  p += mimeBytes.length;
+  out[p++] = 0x00; // MIME terminator
+  out[p++] = 0x03; // picture type: front cover
+  out[p++] = 0x00; // empty description terminator
+  out.set(pngBytes, p);
+  return out;
+}
+
+async function canvasToPngBytes(canvas) {
+  const blob = await new Promise((res) =>
+    canvas.toBlob((b) => res(b), "image/png"),
+  );
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
+async function buildMp3WithCover(left, right, sampleRate, coverCanvas) {
+  const mp3 = encodeMp3(left, right, sampleRate);
+  let prefix = new Uint8Array(0);
+  if (coverCanvas) {
+    try {
+      const pngBytes = await canvasToPngBytes(coverCanvas);
+      prefix = buildApicId3v2(pngBytes);
+    } catch (e) {
+      // if cover encoding fails for any reason, just ship the MP3 plain
+      console.warn("cover art embed failed", e);
+    }
+  }
+  const out = new Uint8Array(prefix.length + mp3.length);
+  out.set(prefix, 0);
+  out.set(mp3, prefix.length);
+  return out;
+}
+
+function downloadBlob(bytes, filename, mime) {
+  const blob = new Blob([bytes], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
 
 // ---------- sequencer state ----------
 const STEPS = 16;
@@ -255,6 +482,87 @@ document.addEventListener("keydown", (e) => {
     togglePlay();
   }
 });
+
+// ---------- save: tap photo print to record + download MP3 with cover art ----------
+const photoPrintBtn = document.getElementById("photo-print");
+const photoCaption = document.getElementById("photo-print-caption");
+const CAPTION_DEFAULT = "TAP TO SAVE";
+const CAPTION_RECORDING = "TAP TO STOP";
+const CAPTION_ENCODING = "ENCODING…";
+const CAPTION_SAVED = "SAVED";
+let _savedCaptionTimer = 0;
+
+function setCaption(text) {
+  if (photoCaption) photoCaption.textContent = text;
+}
+
+async function handleSaveTap() {
+  if (!photoPrintBtn) return;
+
+  // Encoding in progress — ignore further taps
+  if (photoPrintBtn.dataset.busy === "1") return;
+
+  if (!recorderState.recording) {
+    // ensure the audio context is alive even if the user hasn't pressed play yet
+    await Tone.start();
+    // auto-start playback so they record something audible by default
+    if (!playing) await togglePlay();
+
+    startRecording();
+    photoPrintBtn.classList.remove("saved");
+    photoPrintBtn.classList.add("recording");
+    setCaption(CAPTION_RECORDING);
+    clearTimeout(_savedCaptionTimer);
+    return;
+  }
+
+  // Stop + encode + download
+  photoPrintBtn.dataset.busy = "1";
+  setCaption(CAPTION_ENCODING);
+  const { left, right, sampleRate } = stopRecording();
+  photoPrintBtn.classList.remove("recording");
+
+  // require at least a small amount of audio
+  if (left.length < sampleRate * 0.25) {
+    setCaption("TOO SHORT");
+    photoPrintBtn.dataset.busy = "";
+    clearTimeout(_savedCaptionTimer);
+    _savedCaptionTimer = setTimeout(() => setCaption(CAPTION_DEFAULT), 1400);
+    return;
+  }
+
+  try {
+    // give the browser a tick so the UI repaints "ENCODING…" before lamejs blocks
+    await new Promise((r) => setTimeout(r, 16));
+    const bytes = await buildMp3WithCover(
+      left,
+      right,
+      sampleRate,
+      photoPrintCanvas,
+    );
+    const ts = new Date()
+      .toISOString()
+      .replace(/[-:T]/g, "")
+      .slice(0, 14);
+    downloadBlob(bytes, `techno-1-${ts}.mp3`, "audio/mpeg");
+    photoPrintBtn.classList.add("saved");
+    setCaption(CAPTION_SAVED);
+  } catch (err) {
+    console.error("save failed", err);
+    setCaption("ERROR");
+  } finally {
+    photoPrintBtn.dataset.busy = "";
+    clearTimeout(_savedCaptionTimer);
+    _savedCaptionTimer = setTimeout(() => {
+      photoPrintBtn.classList.remove("saved");
+      setCaption(CAPTION_DEFAULT);
+    }, 1800);
+  }
+}
+
+if (photoPrintBtn) {
+  photoPrintBtn.addEventListener("click", handleSaveTap);
+}
 
 // ---------- BPM dial ----------
 const BPM_MIN = 60;
@@ -1263,13 +1571,19 @@ function positionPerspCam() {
   const hFOV = 2 * Math.atan(Math.tan(vFOV / 2) * aspect);
   const minFOV = Math.min(hFOV, vFOV);
 
-  const radius = Math.sqrt(W * W + H * H + D * D) / 2;
+  // Mobile portrait shows the device flat (no forward tilt) and ~56% zoomed
+  // in (two compounded 25% zooms) so the on-body controls are easier to tap.
+  // Desktop keeps the dimensional 30° tilt at the default fit.
+  const isPortrait = window.matchMedia("(max-width: 680px)").matches;
+  const tiltDeg = isPortrait ? 0 : 30;
+  const tilt = THREE.MathUtils.degToRad(tiltDeg);
   const safety = 1.18;
-  const dist = (radius / Math.sin(minFOV / 2)) * safety;
+  const zoomFactor = isPortrait ? 0.64 : 1.0; // 0.8 × 0.8 = 1/0.64 ≈ 1.56×
 
-  // near-top-down view with a gentle forward tilt so the device feels dimensional
+  const radius = Math.sqrt(W * W + H * H + D * D) / 2;
+  const dist = (radius / Math.sin(minFOV / 2)) * safety * zoomFactor;
+
   const lookTargetY = -440 + D;
-  const tilt = THREE.MathUtils.degToRad(30);
   perspectiveCamera.up.set(0, -1, -1); // -Z points "up" on screen so flash sits at the top
   perspectiveCamera.position.set(
     0,
@@ -2315,13 +2629,12 @@ function build3DControls() {
   const scopeCanvasEl = document.getElementById("scope");
   const scopeTex = new THREE.CanvasTexture(scopeCanvasEl);
   scopeTex.needsUpdate = true;
-  const glassMat = new THREE.MeshStandardMaterial({
+  // Use MeshBasicMaterial so the scope canvas is shown 1:1 regardless of view
+  // angle. MeshStandardMaterial reflected the bright sky environment when
+  // looking straight down at the device on mobile, washing out the texture.
+  const glassMat = new THREE.MeshBasicMaterial({
     map: scopeTex,
-    emissive: 0xffffff,
-    emissiveMap: scopeTex,
-    emissiveIntensity: 0.35,
-    roughness: 0.15,
-    metalness: 0.2,
+    toneMapped: false,
   });
   const glassDisc = new THREE.Mesh(
     new THREE.CircleGeometry(r_glass * 0.94, 64),
@@ -2552,7 +2865,11 @@ function build3DControls() {
     const track = stepEl.dataset.track;
     const idx = parseInt(stepEl.dataset.index, 10);
     const w = Math.max(8, p.w - 1);
-    const d = Math.max(8, p.h - 1);
+    // on mobile, grow each step vertically (screen-Z) so finger taps catch
+    // even when off-center. The 8px gap between sequencer rows caps how far
+    // we can expand before visually colliding with the next track.
+    const dPad = _isMobile ? 1.28 : 1.0;
+    const d = Math.max(8, p.h * dPad - 1);
     const h = 6;
 
     const geom = new RoundedBoxGeometry(w, h, d, 2, 1.4);
@@ -2598,6 +2915,28 @@ function build3DControls() {
     syncStepMesh(mesh);
     hideHtml(stepEl);
   });
+
+  // ---- PHOTO PRINT (invisible hit-only mesh) ----
+  // The visual stays as the HTML photo-print inside #css3d-host. This mesh
+  // sits in controlsScene purely so the raycaster can route taps on the
+  // print to the save handler without the 3D controls canvas swallowing them.
+  const printEl = document.getElementById("photo-print");
+  if (printEl) {
+    const pp = htmlToRigLocal(printEl);
+    const printGeom = new THREE.PlaneGeometry(pp.w, pp.h);
+    const printMat = new THREE.MeshBasicMaterial({
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    });
+    const printMesh = new THREE.Mesh(printGeom, printMat);
+    printMesh.rotation.x = -Math.PI / 2;
+    // sit just above the table so it's hit before any background plane
+    printMesh.position.copy(rigLocalToWorld(pp.x, pp.y, 92));
+    printMesh.userData = { type: "photo" };
+    controlsScene.add(printMesh);
+    controlMeshes.push(printMesh);
+  }
 }
 
 function syncStepMesh(mesh) {
@@ -2702,6 +3041,12 @@ controlsRenderer.domElement.addEventListener("pointerdown", (e) => {
   if (data.type === "step") {
     e.preventDefault();
     triggerStep3D(obj);
+    return;
+  }
+
+  if (data.type === "photo") {
+    e.preventDefault();
+    handleSaveTap();
     return;
   }
 
