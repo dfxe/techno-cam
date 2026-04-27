@@ -222,6 +222,38 @@ body {
 .time-dev:active { transform: scale(0.96); }
 .time-dev-icon { font-size: 14px; line-height: 1; }
 
+/* --- style toggle: Detroit (FM) <-> Chicago (acid) --- */
+.style-dev {
+  position: fixed;
+  top: 16px;
+  left: 16px;
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  background: rgba(10, 14, 28, 0.85);
+  color: #ffd24a;
+  border: 1px solid rgba(255, 210, 74, 0.4);
+  border-radius: 999px;
+  font-family: ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  transition: transform 80ms ease, background 120ms ease, color 160ms ease, border-color 160ms ease;
+}
+.style-dev:hover { background: rgba(20, 24, 40, 0.92); }
+.style-dev:active { transform: scale(0.96); }
+.style-dev-icon { font-size: 14px; line-height: 1; }
+.style-dev[data-style="chicago"] {
+  color: #ff5cb3;
+  border-color: rgba(255, 92, 179, 0.55);
+  box-shadow: 0 4px 16px rgba(255, 92, 179, 0.25);
+}
+
 .hint {
   margin: 0;
   font-size: 11px;
@@ -805,8 +837,8 @@ body {
 /* --- screws (parameter knobs) --- */
 .screw {
   position: absolute;
-  width: 46px;
-  height: 46px;
+  width: 23px;
+  height: 23px;
   border-radius: 50%;
   border: none;
   cursor: ns-resize;
@@ -864,10 +896,10 @@ body {
   z-index: 2;
 }
 
-.screw-tl { top: -6px; left: -6px; }
-.screw-tr { top: -6px; right: -6px; }
-.screw-bl { bottom: -6px; left: -6px; }
-.screw-br { bottom: -6px; right: -6px; }
+.screw-tl { top: -3px; left: -3px; }
+.screw-tr { top: -3px; right: -3px; }
+.screw-bl { bottom: -3px; left: -3px; }
+.screw-br { bottom: -3px; right: -3px; }
 
 /* tiny label badge next to each screw (stays visible even when the HTML screw is hidden) */
 .screw-label {
@@ -884,10 +916,10 @@ body {
   white-space: nowrap;
   z-index: 4;
 }
-.screw-label-tl { top: 2px; left: 44px; }
-.screw-label-tr { top: 2px; right: 44px; }
-.screw-label-bl { bottom: 2px; left: 44px; }
-.screw-label-br { bottom: 2px; right: 44px; }
+.screw-label-tl { top: 2px; left: 22px; }
+.screw-label-tr { top: 2px; right: 22px; }
+.screw-label-bl { bottom: 2px; left: 22px; }
+.screw-label-br { bottom: 2px; right: 22px; }
 
 /* --- grip (right side) --- */
 .grip {
@@ -1403,6 +1435,13 @@ body {
   .time-dev {
     top: 10px;
     right: 10px;
+    padding: 6px 10px;
+    font-size: 9px;
+    letter-spacing: 0.16em;
+  }
+  .style-dev {
+    top: 10px;
+    left: 10px;
     padding: 6px 10px;
     font-size: 9px;
     letter-spacing: 0.16em;

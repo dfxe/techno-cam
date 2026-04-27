@@ -61,6 +61,54 @@ fm.volume.value = -4;
 const scope = new Tone.Analyser("waveform", 512);
 filter.connect(scope);
 
+// --- Chicago house extras: warm pad + vocal-feel "ahh" synth ---
+// Both bypass the acid filter (which sits at high Q in Chicago mode) so chords
+// stay soft and don't scream. Idle in Detroit; only triggered when the
+// sequencer is in Chicago style.
+const padReverb = new Tone.Reverb({ decay: 3.4, wet: 0.45 }).connect(limiter);
+const padTone = new Tone.Filter({
+  frequency: 2200,
+  type: "lowpass",
+  Q: 0.6,
+}).connect(padReverb);
+const pad = new Tone.PolySynth(Tone.Synth, {
+  oscillator: { type: "sawtooth" },
+  envelope: { attack: 0.7, decay: 0.5, sustain: 0.65, release: 1.6 },
+});
+pad.connect(padTone);
+pad.volume.value = -20;
+
+const vocalReverb = new Tone.Reverb({ decay: 4, wet: 0.6 }).connect(limiter);
+const vocalLp = new Tone.Filter({
+  frequency: 2400,
+  type: "lowpass",
+  Q: 0.7,
+}).connect(vocalReverb);
+// bandpass at ~850Hz approximates the "ah" vowel formant
+const vocalFormant = new Tone.Filter({
+  frequency: 850,
+  type: "bandpass",
+  Q: 3.5,
+}).connect(vocalLp);
+const vocalVibrato = new Tone.Vibrato({
+  frequency: 5.2,
+  depth: 0.04,
+}).connect(vocalFormant);
+const vocal = new Tone.MonoSynth({
+  oscillator: { type: "sawtooth" },
+  envelope: { attack: 0.4, decay: 0.6, sustain: 0.7, release: 1.8 },
+  filterEnvelope: {
+    attack: 0.3,
+    decay: 0.4,
+    sustain: 0.6,
+    release: 1.5,
+    baseFrequency: 240,
+    octaves: 3,
+  },
+});
+vocal.connect(vocalVibrato);
+vocal.volume.value = -16;
+
 // subtle click synth for the BPM dial — short percussive blip
 const uiClick = new Tone.MembraneSynth({
   pitchDecay: 0.008,
@@ -71,76 +119,103 @@ const uiClick = new Tone.MembraneSynth({
 uiClick.volume.value = -22;
 
 // ---------- recorder ----------
-// Taps the master output via a ScriptProcessor and stashes raw PCM frames
-// while recording. The processor must be connected to destination to fire
-// onaudioprocess in some browsers; route through a zero-gain node so the
-// recorded audio doesn't echo to the speakers.
-const RECORD_CHANNELS = 2;
-const RECORD_BLOCK = 4096;
+// Tone v15 wraps WebAudio via standardized-audio-context, which intentionally
+// omits the deprecated createScriptProcessor. We tap master through a
+// MediaStreamDestination + MediaRecorder, then decode the resulting blob back
+// to PCM so the existing lamejs MP3 + cover-art pipeline still works.
 const recorderState = {
   recording: false,
-  bufL: [],
-  bufR: [],
   sampleRate: 44100,
   startedAt: 0,
 };
 
 let _recorderInstalled = false;
+let _mediaRecorder = null;
+let _mediaChunks = [];
+let _recordingMime = "";
+let _stopResolve = null;
+
+function pickRecorderMime() {
+  if (typeof MediaRecorder === "undefined") return "";
+  const candidates = [
+    "audio/webm;codecs=opus",
+    "audio/webm",
+    "audio/ogg;codecs=opus",
+    "audio/mp4",
+  ];
+  for (const m of candidates) {
+    try {
+      if (MediaRecorder.isTypeSupported(m)) return m;
+    } catch (_) {}
+  }
+  return "";
+}
+
 function installRecorder() {
   if (_recorderInstalled) return;
-  _recorderInstalled = true;
+  if (typeof MediaRecorder === "undefined") {
+    throw new Error("MediaRecorder not supported in this browser");
+  }
   const rawCtx = Tone.getContext().rawContext;
   recorderState.sampleRate = rawCtx.sampleRate;
-  // ScriptProcessorNode is deprecated but universally supported and avoids
-  // the AudioWorklet module-loading dance for a one-file demo build.
-  const proc = rawCtx.createScriptProcessor(RECORD_BLOCK, RECORD_CHANNELS, RECORD_CHANNELS);
-  proc.onaudioprocess = (e) => {
-    if (!recorderState.recording) return;
-    const inL = e.inputBuffer.getChannelData(0);
-    const inR =
-      e.inputBuffer.numberOfChannels > 1
-        ? e.inputBuffer.getChannelData(1)
-        : inL;
-    recorderState.bufL.push(new Float32Array(inL));
-    recorderState.bufR.push(new Float32Array(inR));
+
+  const dest = rawCtx.createMediaStreamDestination();
+  master.connect(dest);
+
+  _recordingMime = pickRecorderMime();
+  _mediaRecorder = new MediaRecorder(
+    dest.stream,
+    _recordingMime ? { mimeType: _recordingMime } : undefined,
+  );
+  _mediaRecorder.ondataavailable = (e) => {
+    if (e.data && e.data.size > 0) _mediaChunks.push(e.data);
   };
-  // tap point: master is already toDestination — connect it again to the
-  // script processor (Web Audio fan-out, not a re-route).
-  master.connect(proc);
-  // keep the processor alive without echoing to speakers
-  const muted = rawCtx.createGain();
-  muted.gain.value = 0;
-  proc.connect(muted);
-  muted.connect(rawCtx.destination);
+  _mediaRecorder.onstop = () => {
+    const blob = new Blob(_mediaChunks, {
+      type: _recordingMime || "audio/webm",
+    });
+    _mediaChunks = [];
+    if (_stopResolve) {
+      const resolve = _stopResolve;
+      _stopResolve = null;
+      resolve(blob);
+    }
+  };
+
+  _recorderInstalled = true;
 }
 
 function startRecording() {
   installRecorder();
-  recorderState.bufL = [];
-  recorderState.bufR = [];
+  _mediaChunks = [];
   recorderState.startedAt = performance.now();
   recorderState.recording = true;
+  _mediaRecorder.start();
 }
 
-function stopRecording() {
+async function stopRecording() {
   recorderState.recording = false;
-  const left = flattenFloat32(recorderState.bufL);
-  const right = flattenFloat32(recorderState.bufR);
-  recorderState.bufL = [];
-  recorderState.bufR = [];
-  return { left, right, sampleRate: recorderState.sampleRate };
-}
-
-function flattenFloat32(chunks) {
-  let total = 0;
-  for (const c of chunks) total += c.length;
-  const out = new Float32Array(total);
-  let off = 0;
-  for (const c of chunks) {
-    out.set(c, off);
-    off += c.length;
+  if (!_mediaRecorder || _mediaRecorder.state === "inactive") {
+    return {
+      left: new Float32Array(0),
+      right: new Float32Array(0),
+      sampleRate: recorderState.sampleRate,
+    };
   }
-  return out;
+  const blob = await new Promise((resolve) => {
+    _stopResolve = resolve;
+    _mediaRecorder.stop();
+  });
+  const buf = await blob.arrayBuffer();
+  const rawCtx = Tone.getContext().rawContext;
+  // decodeAudioData expects a transferable ArrayBuffer; copy defensively
+  const audioBuf = await rawCtx.decodeAudioData(buf.slice(0));
+  const ch0 = audioBuf.numberOfChannels > 0 ? audioBuf.getChannelData(0) : null;
+  const ch1 = audioBuf.numberOfChannels > 1 ? audioBuf.getChannelData(1) : ch0;
+  // copy out of the AudioBuffer so the data outlives the buffer
+  const left = ch0 ? new Float32Array(ch0) : new Float32Array(0);
+  const right = ch1 ? new Float32Array(ch1) : left;
+  return { left, right, sampleRate: audioBuf.sampleRate };
 }
 
 function floatToInt16(floats) {
@@ -406,6 +481,7 @@ buildTrack(stepsLead, "lead");
 // ---------- transport ----------
 let playing = false;
 let currentStep = 0;
+let barCount = 0;
 const led = document.getElementById("led");
 const playBtn = document.getElementById("play");
 
@@ -414,10 +490,40 @@ Tone.Transport.bpm.value = 128;
 const seq = new Tone.Sequence(
   (time, i) => {
     currentStep = i;
-    if (patterns.kick[i]) kick.triggerAttackRelease("C1", "8n", time);
+    const kickDur = currentStyle === "chicago" ? "16n" : "8n";
+    if (patterns.kick[i]) kick.triggerAttackRelease("C1", kickDur, time);
     if (patterns.hat[i]) hat.triggerAttackRelease("32n", time, 0.6);
-    if (patterns.lead[i] >= 0)
-      fm.triggerAttackRelease(SCALE[patterns.lead[i]], "16n", time);
+    if (patterns.lead[i] >= 0) {
+      const leadDur = currentStyle === "chicago" ? "32n" : "16n";
+      fm.triggerAttackRelease(SCALE[patterns.lead[i]], leadDur, time);
+      // Chicago acid: per-note resonant filter snap — open then close
+      if (currentStyle === "chicago") {
+        const base = screwState.cutoff.value;
+        const peak = Math.min(base * 4.5, 9000);
+        filter.frequency.cancelScheduledValues(time);
+        filter.frequency.setValueAtTime(peak, time);
+        filter.frequency.exponentialRampToValueAtTime(
+          Math.max(120, base),
+          time + 0.22,
+        );
+      }
+    }
+
+    // Chicago house arrangement: warm Cm9 / A♭maj7 pad on each bar +
+    // sparse "ahh" vocal call every other bar. Stays silent in Detroit.
+    if (currentStyle === "chicago") {
+      if (i === 0) {
+        const chord =
+          barCount % 2 === 0
+            ? ["C3", "D#3", "G3", "A#3", "D4"] // Cm9
+            : ["G#2", "C3", "D#3", "G3"];        // A♭maj7
+        pad.triggerAttackRelease(chord, "1m", time);
+      }
+      if (i === 12 && barCount % 2 === 1) {
+        vocal.triggerAttackRelease("D#5", "2n", time);
+      }
+    }
+    if (i === STEPS - 1) barCount++;
 
     // UI step head — schedule on the draw clock so it lines up with sound
     Tone.Draw.schedule(() => {
@@ -463,6 +569,7 @@ async function togglePlay() {
     seq.stop(0);
     Tone.Transport.stop();
     Tone.Transport.position = 0;
+    barCount = 0;
     playBtn.classList.remove("playing");
     led.classList.remove("on");
     document
@@ -519,8 +626,19 @@ async function handleSaveTap() {
   // Stop + encode + download
   photoPrintBtn.dataset.busy = "1";
   setCaption(CAPTION_ENCODING);
-  const { left, right, sampleRate } = stopRecording();
   photoPrintBtn.classList.remove("recording");
+
+  let left, right, sampleRate;
+  try {
+    ({ left, right, sampleRate } = await stopRecording());
+  } catch (err) {
+    console.error("stopRecording failed", err);
+    setCaption("ERROR");
+    photoPrintBtn.dataset.busy = "";
+    clearTimeout(_savedCaptionTimer);
+    _savedCaptionTimer = setTimeout(() => setCaption(CAPTION_DEFAULT), 1400);
+    return;
+  }
 
   // require at least a small amount of audio
   if (left.length < sampleRate * 0.25) {
@@ -723,6 +841,232 @@ document.querySelectorAll(".screw").forEach((el) => {
   });
   window.addEventListener("touchend", onUp);
 });
+
+// ---------- style presets: Detroit FM techno vs Chicago house ----------
+let currentStyle = "detroit";
+
+// per-style pattern persistence so toggling round-trip preserves user edits
+const STYLE_PATTERNS = { detroit: null, chicago: null };
+
+const DEFAULT_PATTERNS = {
+  detroit: {
+    kick: [0, 4, 8, 12],
+    hat: [2, 6, 10, 14],
+    // sparse stab pattern in C minor pentatonic
+    lead: { 0: 0, 3: 2, 6: 4, 10: 3, 14: 5 },
+  },
+  chicago: {
+    kick: [0, 4, 8, 12], // four-on-the-floor
+    hat: [2, 6, 10, 14], // off-beat 8ths — gets swung by Tone.Transport.swing
+    // bouncy octave bassline (root C2 ↔ octave C3, with a G2 colour)
+    lead: { 0: 0, 2: 4, 4: 0, 6: 4, 8: 0, 10: 4, 12: 2, 14: 4 },
+  },
+};
+
+function applyDefaultPattern(name) {
+  const def = DEFAULT_PATTERNS[name];
+  if (!def) return;
+  patterns.kick = new Array(STEPS).fill(false);
+  patterns.hat = new Array(STEPS).fill(false);
+  patterns.lead = new Array(STEPS).fill(-1);
+  def.kick.forEach((i) => (patterns.kick[i] = true));
+  def.hat.forEach((i) => (patterns.hat[i] = true));
+  for (const [i, v] of Object.entries(def.lead)) patterns.lead[+i] = v;
+}
+
+function snapshotPatterns() {
+  return {
+    kick: patterns.kick.slice(),
+    hat: patterns.hat.slice(),
+    lead: patterns.lead.slice(),
+  };
+}
+
+function restorePatterns(snap) {
+  patterns.kick = snap.kick.slice();
+  patterns.hat = snap.hat.slice();
+  patterns.lead = snap.lead.slice();
+}
+
+const STYLE_PRESETS = {
+  detroit: {
+    fm: {
+      oscillator: "sine",
+      modulation: "square",
+      harmonicity: 3,
+      modulationIndex: 10,
+      env: { attack: 0.005, decay: 0.18, sustain: 0.25, release: 0.35 },
+      modEnv: { attack: 0.005, decay: 0.12, sustain: 0.2, release: 0.3 },
+      volume: -4,
+    },
+    kick: {
+      pitchDecay: 0.04,
+      octaves: 7,
+      decay: 0.42,
+      attack: 0.001,
+      volume: -2,
+    },
+    hat: {
+      harmonicity: 5.1,
+      modulationIndex: 32,
+      resonance: 4000,
+      octaves: 1.4,
+      decay: 0.07,
+      volume: -26,
+    },
+    filter: { Q: 1.2 },
+    delay: { wet: 0.25, feedback: 0.32 },
+    reverb: { wet: 0.2 },
+    screws: { harmonicity: 3, modIndex: 10, cutoff: 1800, decay: 0.18 },
+  },
+  chicago: {
+    // 303-style acid lead: sawtooth carrier, low harmonicity/modIndex,
+    // tight envelope; the per-note filter snap supplies the squelch.
+    fm: {
+      oscillator: "sawtooth",
+      modulation: "sawtooth",
+      harmonicity: 0.5,
+      modulationIndex: 2.5,
+      env: { attack: 0.002, decay: 0.14, sustain: 0.05, release: 0.18 },
+      modEnv: { attack: 0.002, decay: 0.08, sustain: 0.0, release: 0.12 },
+      volume: -3,
+    },
+    // 909-ish kick: snappier pitch decay, tighter body
+    kick: {
+      pitchDecay: 0.022,
+      octaves: 4.5,
+      decay: 0.32,
+      attack: 0.001,
+      volume: -1,
+    },
+    // brighter, drier hat
+    hat: {
+      harmonicity: 8,
+      modulationIndex: 28,
+      resonance: 7000,
+      octaves: 1.2,
+      decay: 0.05,
+      volume: -22,
+    },
+    filter: { Q: 8 },
+    delay: { wet: 0.18, feedback: 0.28 },
+    reverb: { wet: 0.1 },
+    screws: { harmonicity: 0.5, modIndex: 2.5, cutoff: 700, decay: 0.14 },
+  },
+};
+
+function applyStyle(name) {
+  const p = STYLE_PRESETS[name];
+  if (!p) return;
+  if (name === currentStyle) return;
+
+  // stash the outgoing style's patterns so a round-trip restores user edits
+  STYLE_PATTERNS[currentStyle] = snapshotPatterns();
+
+  currentStyle = name;
+  barCount = 0;
+
+  // swap to the new style's patterns: restore prior edits if any, else defaults
+  if (STYLE_PATTERNS[name]) {
+    restorePatterns(STYLE_PATTERNS[name]);
+  } else {
+    applyDefaultPattern(name);
+  }
+  renderTrack("kick");
+  renderTrack("hat");
+  renderTrack("lead");
+
+  // swung 8ths give the Chicago house bounce; Detroit stays straight
+  if (name === "chicago") {
+    Tone.Transport.swingSubdivision = "8n";
+    Tone.Transport.swing = 0.28;
+  } else {
+    Tone.Transport.swing = 0;
+  }
+
+  // FM voice
+  fm.oscillator.type = p.fm.oscillator;
+  fm.modulation.type = p.fm.modulation;
+  fm.harmonicity.value = p.fm.harmonicity;
+  fm.modulationIndex.value = p.fm.modulationIndex;
+  fm.envelope.attack = p.fm.env.attack;
+  fm.envelope.decay = p.fm.env.decay;
+  fm.envelope.sustain = p.fm.env.sustain;
+  fm.envelope.release = p.fm.env.release;
+  fm.modulationEnvelope.attack = p.fm.modEnv.attack;
+  fm.modulationEnvelope.decay = p.fm.modEnv.decay;
+  fm.modulationEnvelope.sustain = p.fm.modEnv.sustain;
+  fm.modulationEnvelope.release = p.fm.modEnv.release;
+  fm.volume.value = p.fm.volume;
+
+  // drums
+  kick.set({
+    pitchDecay: p.kick.pitchDecay,
+    octaves: p.kick.octaves,
+    envelope: { attack: p.kick.attack, decay: p.kick.decay, sustain: 0, release: 0.2 },
+  });
+  kick.volume.value = p.kick.volume;
+
+  hat.set({
+    harmonicity: p.hat.harmonicity,
+    modulationIndex: p.hat.modulationIndex,
+    resonance: p.hat.resonance,
+    octaves: p.hat.octaves,
+    envelope: { attack: 0.001, decay: p.hat.decay, release: 0.03 },
+  });
+  hat.volume.value = p.hat.volume;
+
+  // global FX
+  filter.Q.value = p.filter.Q;
+  delay.wet.value = p.delay.wet;
+  delay.feedback.value = p.delay.feedback;
+  reverb.wet.value = p.reverb.wet;
+
+  // sync screw values + indicator rotations to the preset defaults
+  for (const [key, val] of Object.entries(p.screws)) {
+    const s = screwState[key];
+    if (!s) continue;
+    s.value = val;
+    s.apply(val);
+    const el = document.querySelector(`.screw[data-param="${key}"]`);
+    if (el) {
+      const range = s.max - s.min;
+      const rot = ((val - s.min) / range) * 270 - 135;
+      el.style.setProperty("--rot", `${rot}deg`);
+    }
+  }
+}
+
+(function setupStyleDev() {
+  const btn = document.getElementById("style-dev");
+  const lbl = document.getElementById("style-dev-label");
+  const icon = document.getElementById("style-dev-icon");
+  if (!btn || !lbl) return;
+
+  const order = ["detroit", "chicago"];
+  const meta = {
+    detroit: { label: "DETROIT", icon: "◢" },
+    chicago: { label: "CHICAGO", icon: "◣" },
+  };
+
+  function render() {
+    const m = meta[currentStyle];
+    lbl.textContent = m.label;
+    if (icon) icon.textContent = m.icon;
+    btn.dataset.style = currentStyle;
+  }
+
+  btn.addEventListener("click", () => {
+    const next = order[(order.indexOf(currentStyle) + 1) % order.length];
+    applyStyle(next);
+    render();
+  });
+
+  // boot in Chicago house — the inline Detroit constants are stashed into
+  // STYLE_PATTERNS["detroit"] by applyStyle, so toggling back still works.
+  applyStyle("chicago");
+  render();
+})();
 
 // ---------- scope canvas (the lens view — shown through the 3D lens glass) ----------
 const canvas = document.getElementById("scope");
@@ -2419,12 +2763,20 @@ function build3DControls() {
   hideHtml(bpmEl);
 
   // ---- SCREWS (4 knobs) ----
+  // All vertical dimensions scale with p.w so the dial keeps its
+  // original aspect ratio (puck-shaped) when CSS resizes the .screw.
   document.querySelectorAll(".screw").forEach((screwEl) => {
     const p = htmlToRigLocal(screwEl);
     const param = screwEl.dataset.param;
     const group = new THREE.Group();
 
-    const sheight = 18;
+    const SCREW_BASE_W = 46; // CSS width the height numbers below were tuned for
+    const sScale = p.w / SCREW_BASE_W;
+    const sheight = 18 * sScale;
+    const topH = 1.5 * sScale;
+    const pointerW = 1.5 * sScale;
+    const pointerH = 0.8 * sScale;
+    const pointerYGap = 1.8 * sScale;
     const screwSideMat = new THREE.MeshStandardMaterial({
       color: 0xd5c99a,
       roughness: 0.36,
@@ -2446,18 +2798,18 @@ function build3DControls() {
     group.add(body);
 
     const top = new THREE.Mesh(
-      new THREE.CylinderGeometry((p.w / 2) * 0.88, (p.w / 2) * 0.88, 1.5, 32),
+      new THREE.CylinderGeometry((p.w / 2) * 0.88, (p.w / 2) * 0.88, topH, 32),
       new THREE.MeshStandardMaterial({
         color: 0x1e1e22,
         roughness: 0.55,
         metalness: 0.4,
       }),
     );
-    top.position.y = sheight / 2 + 0.75;
+    top.position.y = sheight / 2 + topH / 2;
     group.add(top);
 
     const pointer = new THREE.Mesh(
-      new THREE.BoxGeometry(1.5, 0.8, (p.w / 2) * 0.5),
+      new THREE.BoxGeometry(pointerW, pointerH, (p.w / 2) * 0.5),
       new THREE.MeshStandardMaterial({
         color: 0xffd24a,
         roughness: 0.4,
@@ -2465,7 +2817,7 @@ function build3DControls() {
         emissiveIntensity: 0.35,
       }),
     );
-    pointer.position.y = sheight / 2 + 1.8;
+    pointer.position.y = sheight / 2 + pointerYGap;
     pointer.position.z = (-p.w / 2) * 0.28;
     group.add(pointer);
 
@@ -2624,6 +2976,40 @@ function build3DControls() {
   // creates a visible seam where the materials meet (was most obvious at 6 o'clock)
   lensShell.position.copy(rigLocalToWorld(le.x, le.y, 90 + 3));
   controlsScene.add(lensShell);
+
+  // Decorative black-shiny band wrapping the outer wall at 6 o'clock — like
+  // a grip/badge stripe at the bottom of a real lens. Sits just outside the
+  // lathe's outer wall so it stands proud and catches light. The arc faces
+  // -Z because the lens-wrap's "6 o'clock" (visual bottom) is HTML-down,
+  // and htmlToRigLocal flips y → world becomes +Z = HTML-down. We point the
+  // arc toward the front-bottom of the device.
+  const bandThetaCenter = 0;
+  const bandThetaWidth = Math.PI * 2; // TEMP: full ring to verify visibility
+  const bandRadius = Rmax + 1.5;
+  const bandHeight = 9;
+  const bandGeom = new THREE.CylinderGeometry(
+    bandRadius,
+    bandRadius,
+    bandHeight,
+    64,
+    1,
+    true,
+    bandThetaCenter - bandThetaWidth / 2,
+    bandThetaWidth,
+  );
+  const bandMat = new THREE.MeshStandardMaterial({
+    color: 0x080808,
+    metalness: 0.95,
+    roughness: 0.05,
+    envMapIntensity: 1.6,
+    side: THREE.DoubleSide,
+  });
+  const band = new THREE.Mesh(bandGeom, bandMat);
+  band.castShadow = true;
+  band.receiveShadow = true;
+  // y center halfway up the outer wall (which spans 0..10 in lathe-local)
+  band.position.copy(rigLocalToWorld(le.x, le.y, 90 + 3 + 5));
+  controlsScene.add(band);
 
   // Glass disc — inside the crater, displays the scope canvas
   const scopeCanvasEl = document.getElementById("scope");
