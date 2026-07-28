@@ -2,6 +2,9 @@
 
 Part of **Demo Day, Friday**.
 
+<img width="790" height="950" alt="image" src="https://github.com/user-attachments/assets/e627cc5a-4905-4aa7-959f-5716cc29c9fb" />
+
+
 A browser-based FM synth + step sequencer dressed up as an instant-camera.
 Tap the shutter to start, click-and-drag across the steps to paint a pattern,
 and drag the screws around the lens to tweak the FM voice. BPM is set with
